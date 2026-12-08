@@ -4,7 +4,7 @@ RUN = containers/run.sh
 PRESET = debug-asan
 SYNTH = PYTHONPATH=tools/src /opt/venv/bin/python -m pds_tools.synth
 
-.PHONY: image test-c valgrind purity test-py synth clean test-py-host day1 day1-events day1-calibrate day1-scenarios day1-slice runner day3 day3-run day3-validate day3-summary
+.PHONY: image test-c valgrind purity test-py synth clean test-py-host day1 day1-events day1-calibrate day1-scenarios day1-slice runner day3 day3-run day3-validate day3-summary day4e4 day4e4-events day4e4-scenarios day4e4-run day4e4-validate day4e4-summary
 
 image:
 	if command -v podman >/dev/null 2>&1; then \
@@ -119,6 +119,53 @@ day3-validate:
 
 day3-summary:
 	$(HOSTPY) pds_tools.summary --results $(RESULTS) --T 1
+
+# ---------------------------------------------------------------------------
+# Day 4: E4, a synthetic random-source SYN flood (provisional stand-in for a
+# future hping3 --rand-source lab trace). Events are generated directly (no
+# pcap) by pds_tools.synth_events and enter the usual scenario/run pipeline.
+#   E4          20000 SYN/s for 600 s, T in $(TS)
+#   E4r<rate>   rate sweep, 300 s each, T = 1 s only
+# NAME:RATE:DURATION:SEED, one fixed seed per scenario (also kept in meta.json).
+# E0/E2 runs are untouched (the matrix is resumable and skips finished runs).
+# ---------------------------------------------------------------------------
+SYNTHDIR = $(INTERIM)/synth
+E4_SPECS = E4:20000:600:40 E4r100:100:300:41 E4r300:300:300:42 E4r1000:1000:300:43 \
+           E4r3000:3000:300:44 E4r10000:10000:300:45
+E4_SWEEP = E4r100 E4r300 E4r1000 E4r3000 E4r10000
+E4_SCENS = E4 $(E4_SWEEP)
+
+day4e4: day4e4-events day4e4-scenarios day4e4-run day4e4-validate day4e4-summary
+
+day4e4-events:
+	mkdir -p $(SYNTHDIR)
+	for spec in $(E4_SPECS); do \
+		name=$${spec%%:*}; rest=$${spec#*:}; \
+		rate=$${rest%%:*}; rest=$${rest#*:}; dur=$${rest%%:*}; seed=$${rest#*:}; \
+		$(CAP) $(HOSTPY) pds_tools.synth_events --rate $$rate --duration $$dur --seed $$seed \
+			--out $(SYNTHDIR)/$${name}_events.bin || exit 1; \
+	done
+
+day4e4-scenarios: day4e4-events
+	for t in $(TS); do \
+		$(CAP) $(HOSTPY) pds_tools.scenario --name E4 --T $$t \
+			--benign $(INTERIM)/benign_events.bin \
+			--attack $(SYNTHDIR)/E4_events.bin --out $(SCENDIR) || exit 1; \
+	done
+	for name in $(E4_SWEEP); do \
+		$(CAP) $(HOSTPY) pds_tools.scenario --name $$name --T 1 \
+			--benign $(INTERIM)/benign_events.bin \
+			--attack $(SYNTHDIR)/$${name}_events.bin --out $(SCENDIR) || exit 1; \
+	done
+
+day4e4-run: runner day4e4-scenarios
+	$(HOSTPY) pds_tools.runs --runner $(RUNNER) --results $(RESULTS) --jobs $(JOBS) --scenarios $(E4_SCENS)
+
+day4e4-validate:
+	$(HOSTPY) pds_tools.runs --runner $(RUNNER) --results $(RESULTS) --validate-only --scenarios $(E4_SCENS)
+
+day4e4-summary:
+	$(CAP) $(HOSTPY) pds_tools.summary --results $(RESULTS) --T 1 --scenarios $(E4_SCENS)
 
 clean:
 	rm -rf build

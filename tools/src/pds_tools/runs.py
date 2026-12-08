@@ -41,6 +41,12 @@ import numpy as np
 
 SCENARIOS = ("E0", "E2")
 T_VALUES = (1, 0.5, 2)
+# E4: synthetic random-source SYN flood (provisional stand-in for a lab trace).
+# The rate sweep (SYN/s in the name) is run at T = 1 s only.
+SWEEP_RATES = (100, 300, 1000, 3000, 10000)
+SWEEP_SCENARIOS = tuple(f"E4r{r}" for r in SWEEP_RATES)
+SWEEP_T_VALUES = (1,)
+E4_SCENARIOS = ("E4",) + SWEEP_SCENARIOS
 STRUCTURES = ("cbf", "cms")
 BUDGETS = (1024, 2048, 4096, 8192, 16384)
 SEEDS = tuple(range(10))
@@ -57,6 +63,11 @@ SOURCES_DTYPE = np.dtype(
     ]
 )
 assert SOURCES_DTYPE.itemsize == 20
+
+
+def scenario_Ts(scenario: str) -> tuple:
+    """Default window lengths (seconds) of a scenario."""
+    return SWEEP_T_VALUES if scenario in SWEEP_SCENARIOS else T_VALUES
 
 
 def t_tag(T) -> str:
@@ -85,15 +96,16 @@ class Run:
 
 def build_matrix(
     scenarios=SCENARIOS,
-    Ts=T_VALUES,
+    Ts=None,
     structures=STRUCTURES,
     budgets=BUDGETS,
     seeds=SEEDS,
     with_exact: bool = True,
 ) -> list[Run]:
+    """Run list; ``Ts=None`` uses each scenario's own window lengths."""
     out: list[Run] = []
     for s in scenarios:
-        for T in Ts:
+        for T in (scenario_Ts(s) if Ts is None else Ts):
             tag = t_tag(T)
             if with_exact:
                 out.append(Run(s, tag, "exact", 0, 0))
@@ -328,10 +340,10 @@ def validate_group(data: Path, results: Path, scenario: str, T: str, matrix=None
     return errs
 
 
-def validate_all(data, results, scenarios=SCENARIOS, Ts=T_VALUES) -> list[str]:
+def validate_all(data, results, scenarios=SCENARIOS, Ts=None) -> list[str]:
     errs: list[str] = []
     for s in scenarios:
-        for T in Ts:
+        for T in (scenario_Ts(s) if Ts is None else Ts):
             errs += validate_group(data, results, s, t_tag(T))
     return errs
 
@@ -347,7 +359,9 @@ def main(argv=None) -> int:
     ap.add_argument("--jobs", type=int, default=8)
     ap.add_argument("--mem-cap", default="1G", help="hard memory cap per job")
     ap.add_argument("--scenarios", nargs="+", default=list(SCENARIOS))
-    ap.add_argument("--T", nargs="+", type=float, default=list(T_VALUES))
+    ap.add_argument("--T", nargs="+", type=float, default=None,
+                    help="window lengths for every selected scenario "
+                         "(default: each scenario's own, see scenario_Ts)")
     ap.add_argument("--seeds", type=int, default=len(SEEDS), help="seeds 0..N-1")
     ap.add_argument("--validate-only", action="store_true")
     args = ap.parse_args(argv)

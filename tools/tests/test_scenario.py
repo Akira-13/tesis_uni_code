@@ -155,3 +155,15 @@ def test_select_attack_events_modes():
     e2 = _ev([(5, 1, 9), (2, 2, 9)])
     sel, *_ = sc.select_attack_events(e2, "auto")
     assert sel["t_us"].tolist() == [2, 5]
+
+
+def test_attack_synthetic_block_read_from_sidecar(tmp_path):
+    import json
+
+    p = tmp_path / "a.bin"
+    assert sc.attack_synthetic_block(p) is None  # no sidecar
+    (tmp_path / "a.bin.json").write_text(json.dumps({"n_events": 3}))
+    assert sc.attack_synthetic_block(p) is None  # real trace: no synthetic block
+    block = {"kind": "random_source_syn_flood", "seed": 41}
+    (tmp_path / "a.bin.json").write_text(json.dumps({"n_events": 3, "synthetic": block}))
+    assert sc.attack_synthetic_block(p) == block

@@ -150,3 +150,34 @@ def test_compare_exact_reports_length_mismatch():
     ref = _ref([0, 4], [0, 2], [0, 3])
     ex = _exact([0], [0], [0])
     assert any("windows" in e for e in runs.compare_exact(ref, ex, theta_f=3))
+
+
+def test_scenario_window_lengths_default_per_scenario():
+    assert runs.scenario_Ts("E0") == runs.T_VALUES
+    assert runs.scenario_Ts("E4") == (1, 0.5, 2)
+    for s in runs.SWEEP_SCENARIOS:
+        assert runs.scenario_Ts(s) == (1,)
+
+
+def test_sweep_scenario_names_and_rates():
+    assert runs.SWEEP_SCENARIOS == ("E4r100", "E4r300", "E4r1000", "E4r3000", "E4r10000")
+    assert runs.E4_SCENARIOS == ("E4",) + runs.SWEEP_SCENARIOS
+
+
+def test_e4_matrix_uses_per_scenario_window_lengths():
+    m = runs.build_matrix(runs.E4_SCENARIOS)
+    groups = {r.group for r in m}
+    assert groups == {"E4_T1", "E4_T0.5", "E4_T2", *(f"{s}_T1" for s in runs.SWEEP_SCENARIOS)}
+    assert len([r for r in m if r.structure == "exact"]) == 8
+    assert len([r for r in m if r.structure != "exact"]) == 8 * 100
+
+
+def test_explicit_Ts_override_per_scenario_defaults():
+    m = runs.build_matrix(["E4r100"], [0.5], ["cbf"], [1024], [0])
+    assert {r.group for r in m} == {"E4r100_T0.5"}
+
+
+def test_legacy_default_matrix_is_unchanged():
+    assert runs.SCENARIOS == ("E0", "E2")
+    assert {r.group for r in runs.build_matrix()} == {
+        f"{s}_T{t}" for s in ("E0", "E2") for t in ("1", "0.5", "2")}

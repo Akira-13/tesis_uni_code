@@ -189,6 +189,18 @@ def select_attack_events(raw: np.ndarray, victim: str = "auto"):
     return sel, v, count, total
 
 
+def attack_synthetic_block(attack_path):
+    """``synthetic`` block of the attack file's JSON sidecar, or ``None``.
+
+    Present only for generated attacks (``synth_events``); it carries the
+    generator parameters, including the seed, into ``meta.json``.
+    """
+    side = Path(str(attack_path) + ".json")
+    if not side.exists():
+        return None
+    return json.loads(side.read_text()).get("synthetic")
+
+
 def write_scenario(out_dir, built: dict, meta: dict) -> None:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -276,6 +288,9 @@ def main(argv=None) -> int:
             attack_compacted_span_us=int(att_new[-1]) if len(att_new) else 0,
         )
         del sel
+        synthetic = attack_synthetic_block(args.attack)
+        if synthetic is not None:
+            meta["attack_synthetic"] = synthetic
     built = build_scenario(bg_t, bg_src, eval_start=eval_start, eval_end=eval_end,
                            T_us=T_us, theta_f=theta_f, **kw)
     meta.update(n_windows=built["n_windows"], n_attack_windows=built["n_attack_windows"],
