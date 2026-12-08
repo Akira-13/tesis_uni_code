@@ -13,9 +13,10 @@ set(PDS_WARN_FLAGS -Wall -Wextra -Wpedantic -Wconversion -Werror)
 # Sources are added incrementally as each unit is implemented (strict TDD).
 add_library(pds_core STATIC
     core/src/key.c
-    core/src/murmur3.c
-    core/src/bloom_params.c
-    core/src/bloom.c
+    core/src/uhash.c
+    core/src/cbf.c
+    core/src/cbf_params.c
+    core/src/cms.c
 )
 target_include_directories(pds_core PUBLIC core/include)
 target_compile_options(pds_core PRIVATE ${PDS_WARN_FLAGS})
@@ -37,9 +38,10 @@ function(pds_add_unit_test name source)
 endfunction()
 
 pds_add_unit_test(test_key tests/unit/test_key.c)
-pds_add_unit_test(test_murmur3 tests/unit/test_murmur3.c)
-pds_add_unit_test(test_bloom_params tests/unit/test_bloom_params.c)
-pds_add_unit_test(test_bloom tests/unit/test_bloom.c)
+pds_add_unit_test(test_uhash tests/unit/test_uhash.c)
+pds_add_unit_test(test_cbf tests/unit/test_cbf.c)
+pds_add_unit_test(test_cbf_params tests/unit/test_cbf_params.c)
+pds_add_unit_test(test_cms tests/unit/test_cms.c)
 
 # --- purity check: pds_core must not reference libc alloc/stdio/time --------
 add_test(
@@ -48,3 +50,10 @@ add_test(
             -DLIB=$<TARGET_FILE:pds_core>
             -P ${CMAKE_SOURCE_DIR}/cmake/check_purity.cmake
 )
+
+# --- theory tests: heavier statistical checks, kept apart from the unit tests
+add_executable(test_theory tests/theory/test_theory.c)
+target_link_libraries(test_theory PRIVATE pds_core unity)
+target_include_directories(test_theory PRIVATE tests/support)
+add_test(NAME test_theory COMMAND test_theory)
+set_tests_properties(test_theory PROPERTIES LABELS theory TIMEOUT 120)
