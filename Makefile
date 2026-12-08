@@ -4,7 +4,7 @@ RUN = containers/run.sh
 PRESET = debug-asan
 SYNTH = PYTHONPATH=tools/src /opt/venv/bin/python -m pds_tools.synth
 
-.PHONY: image test-c valgrind purity test-py synth clean test-py-host day1 day1-events day1-calibrate day1-scenarios day1-slice
+.PHONY: image test-c valgrind purity test-py synth clean test-py-host day1 day1-events day1-calibrate day1-scenarios day1-slice runner day3 day3-run day3-validate day3-summary
 
 image:
 	if command -v podman >/dev/null 2>&1; then \
@@ -89,6 +89,36 @@ day1-slice:
 	$(CAP) $(HOSTPY) pds_tools.calibrate --benign $(INTERIM)/slice/benign_events.bin --T 1 --out $(INTERIM)/slice/cal
 	$(CAP) $(HOSTPY) pds_tools.scenario --name E2 --T 1 --benign $(INTERIM)/slice/benign_events.bin \
 		--attack $(INTERIM)/slice/ddos_events.bin --calibration-dir $(INTERIM)/slice/cal --out $(INTERIM)/slice/scen
+
+# ---------------------------------------------------------------------------
+# Day 3: detector runner and experiment matrix.
+#
+# The host has cmake/ninja/gcc, so pds_run is built natively (preset
+# host-runner: Release, no Unity needed) and runs on the host against data/.
+# Its unit tests (tests/runner) are built and run in the container by
+# `make test-c`. Results land in results/ (gitignored). Every job runs under
+# systemd-run (MemoryMax=1G, no swap) with at most 8 jobs in flight; the
+# runner streams events.bin with a fixed buffer. Re-running resumes: runs
+# whose .csv/.bin/.json already exist are skipped.
+# ---------------------------------------------------------------------------
+RUNNER = build/host-runner/pds_run
+RESULTS = results
+JOBS = 8
+
+runner:
+	cmake --preset host-runner
+	cmake --build --preset host-runner
+
+day3: runner day3-run day3-validate day3-summary
+
+day3-run: runner
+	$(HOSTPY) pds_tools.runs --runner $(RUNNER) --results $(RESULTS) --jobs $(JOBS)
+
+day3-validate:
+	$(HOSTPY) pds_tools.runs --runner $(RUNNER) --results $(RESULTS) --validate-only
+
+day3-summary:
+	$(HOSTPY) pds_tools.summary --results $(RESULTS) --T 1
 
 clean:
 	rm -rf build

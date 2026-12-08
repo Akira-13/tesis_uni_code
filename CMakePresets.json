@@ -19,11 +19,21 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release"
       }
+    },
+    {
+      "name": "host-runner",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/host-runner",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "PDS_BUILD_TESTS": "OFF"
+      }
     }
   ],
   "buildPresets": [
     { "name": "debug-asan", "configurePreset": "debug-asan" },
-    { "name": "release", "configurePreset": "release" }
+    { "name": "release", "configurePreset": "release" },
+    { "name": "host-runner", "configurePreset": "host-runner", "targets": ["pds_run"] }
   ],
   "testPresets": [
     {
