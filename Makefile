@@ -4,7 +4,7 @@ RUN = containers/run.sh
 PRESET = debug-asan
 SYNTH = PYTHONPATH=tools/src /opt/venv/bin/python -m pds_tools.synth
 
-.PHONY: image test-c valgrind purity test-py synth clean
+.PHONY: image test-c valgrind purity test-py synth clean test-py-host day1 day1-events day1-calibrate day1-scenarios day1-slice
 
 image:
 	if command -v podman >/dev/null 2>&1; then \
@@ -35,6 +35,60 @@ synth:
 		$(SYNTH) benign --seed 1 --out data/synth/benign.pcap && \
 		$(SYNTH) attack --seed 2 --out data/synth/attack_spoof.pcap && \
 		$(SYNTH) attack --seed 3 --src-pool 10 --out data/synth/attack_nospoof.pcap'
+
+# ---------------------------------------------------------------------------
+# Day 1: trace preprocessing, calibration and scenario building (host python).
+#
+# The raw pcaps are ~2 GB each, so every step that touches a full pcap or a
+# full event file runs under a hard memory cap (no swap) and streams its
+# input. Override CAP= to change it (e.g. CAP= to disable, not recommended).
+# ---------------------------------------------------------------------------
+HOSTPY = env PYTHONPATH=tools/src python3 -m
+CAP = systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0
+RAW = data/raw
+INTERIM = data/interim
+CALDIR = data/calibration
+SCENDIR = data/scenarios
+TS = 1 0.5 2
+
+test-py-host:
+	cd tools && PYTHONPATH=src python3 -m pytest -q --ignore=tests/test_synth.py
+
+day1: day1-events day1-calibrate day1-scenarios
+
+day1-events: $(INTERIM)/benign_events.bin $(INTERIM)/ddos_events.bin
+
+$(INTERIM)/benign_events.bin: $(RAW)/BenignTraffic.pcap
+	$(CAP) $(HOSTPY) pds_tools.events --pcap $(RAW)/BenignTraffic.pcap --out $@
+
+$(INTERIM)/ddos_events.bin: $(RAW)/DDoS-SYN_Flood.pcap
+	$(CAP) $(HOSTPY) pds_tools.events --pcap $(RAW)/DDoS-SYN_Flood.pcap --out $@
+
+day1-calibrate: $(INTERIM)/benign_events.bin
+	$(CAP) $(HOSTPY) pds_tools.calibrate --benign $(INTERIM)/benign_events.bin --T $(TS) --out $(CALDIR)
+
+# E0 = background only; E2 = background + DDoS-SYN_Flood keeping only SYNs to
+# the most-targeted host (the flood targets four hosts; the victim is the one
+# receiving the most SYNs). E1/E3/E4: add another trace via --attack.
+day1-scenarios: day1-calibrate $(INTERIM)/ddos_events.bin
+	for t in $(TS); do \
+		$(CAP) $(HOSTPY) pds_tools.scenario --name E0 --T $$t \
+			--benign $(INTERIM)/benign_events.bin --out $(SCENDIR) || exit 1; \
+		$(CAP) $(HOSTPY) pds_tools.scenario --name E2 --T $$t \
+			--benign $(INTERIM)/benign_events.bin \
+			--attack $(INTERIM)/ddos_events.bin --out $(SCENDIR) || exit 1; \
+	done
+
+# Quick end-to-end check on 200k-packet slices (seconds, tiny memory).
+day1-slice:
+	mkdir -p $(INTERIM)/slice
+	$(CAP) tcpdump -nn -r $(RAW)/DDoS-SYN_Flood.pcap -c 200000 -w $(INTERIM)/slice/ddos.pcap
+	$(CAP) tcpdump -nn -r $(RAW)/BenignTraffic.pcap -c 1500000 -w $(INTERIM)/slice/benign.pcap
+	$(CAP) $(HOSTPY) pds_tools.events --pcap $(INTERIM)/slice/ddos.pcap --out $(INTERIM)/slice/ddos_events.bin
+	$(CAP) $(HOSTPY) pds_tools.events --pcap $(INTERIM)/slice/benign.pcap --out $(INTERIM)/slice/benign_events.bin
+	$(CAP) $(HOSTPY) pds_tools.calibrate --benign $(INTERIM)/slice/benign_events.bin --T 1 --out $(INTERIM)/slice/cal
+	$(CAP) $(HOSTPY) pds_tools.scenario --name E2 --T 1 --benign $(INTERIM)/slice/benign_events.bin \
+		--attack $(INTERIM)/slice/ddos_events.bin --calibration-dir $(INTERIM)/slice/cal --out $(INTERIM)/slice/scen
 
 clean:
 	rm -rf build
