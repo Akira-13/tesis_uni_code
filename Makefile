@@ -4,7 +4,7 @@ RUN = containers/run.sh
 PRESET = debug-asan
 SYNTH = PYTHONPATH=tools/src /opt/venv/bin/python -m pds_tools.synth
 
-.PHONY: image test-c valgrind purity test-py synth clean test-py-host day1 day1-events day1-calibrate day1-scenarios day1-slice runner day3 day3-run day3-validate day3-summary day4e4 day4e4-events day4e4-scenarios day4e4-run day4e4-validate day4e4-summary
+.PHONY: image test-c valgrind purity test-py synth clean test-py-host day1 day1-events day1-calibrate day1-scenarios day1-slice runner day3 day3-run day3-validate day3-summary day4e4 day4e4-events day4e4-scenarios day4e4-run day4e4-validate day4e4-summary day4 day4-aggregate day4-stats day4-figures day4-prune test-py-analysis
 
 image:
 	if command -v podman >/dev/null 2>&1; then \
@@ -169,3 +169,35 @@ day4e4-summary:
 
 clean:
 	rm -rf build
+
+# ---------------------------------------------------------------------------
+# Day 4: per-run metrics, statistics over seeds and figures (tools/.venv).
+#
+#   python3 -m venv tools/.venv && tools/.venv/bin/pip install -r tools/requirements-analysis.txt
+#
+# Aggregation streams every sources.bin in chunks (<~0.5 GB RSS per worker) under
+# the same hard memory cap as the other host steps, with <= 6 workers. Rows
+# already in results/analysis/metrics_runs.csv are reused, so `day4` still works
+# after `day4-prune` (which deletes sources.bin only for runs with a row whose
+# record count matches the file size; window CSVs are kept).
+# ---------------------------------------------------------------------------
+VENVPY = env PYTHONPATH=tools/src tools/.venv/bin/python -m
+ANALYSIS = results/analysis
+
+day4: day4-aggregate day4-stats day4-figures
+
+day4-aggregate:
+	$(CAP) $(VENVPY) pds_tools.aggregate --jobs 6 --out $(ANALYSIS)/metrics_runs.csv
+
+day4-stats:
+	$(VENVPY) pds_tools.stats --runs $(ANALYSIS)/metrics_runs.csv --outdir $(ANALYSIS)
+
+day4-figures:
+	$(VENVPY) pds_tools.figures --summary $(ANALYSIS)/metrics_summary.csv \
+		--runs $(ANALYSIS)/metrics_runs.csv --outdir $(ANALYSIS)/figures
+
+day4-prune:
+	$(VENVPY) pds_tools.aggregate --prune --out $(ANALYSIS)/metrics_runs.csv
+
+test-py-analysis:
+	cd tools && PYTHONPATH=src .venv/bin/python -m pytest -q --ignore=tests/test_synth.py

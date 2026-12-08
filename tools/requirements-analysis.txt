@@ -1,0 +1,5 @@
+# Day 4 analysis environment (tools/.venv): python3 -m venv tools/.venv && tools/.venv/bin/pip install -r tools/requirements-analysis.txt
+numpy==2.5.5
+scipy==1.18.1
+matplotlib==3.11.2
+pytest==9.2.0
