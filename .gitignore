@@ -1,0 +1,10 @@
+build/
+data/
+results/
+.atl/
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+Testing/
+CMakeUserPresets.json

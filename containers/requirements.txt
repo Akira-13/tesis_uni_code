@@ -1,0 +1,6 @@
+# TODO(phase1-followup): add --require-hashes and pin exact versions with
+# hashes for every dependency once the tools/ package grows beyond the smoke
+# test. Kept unhashed for this slice to avoid churn while the API is unstable.
+pytest
+# Packet building/parsing for pcap tooling (synth.py, pcap2events.py).
+dpkt==1.9.8

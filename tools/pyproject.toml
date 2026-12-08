@@ -1,0 +1,12 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pds-tools"
+version = "0.1.0"
+description = "Python-side tooling for the PDS thesis project (pcap preprocessing, metrics, plots)."
+requires-python = ">=3.11"
+
+[tool.setuptools.packages.find]
+where = ["src"]
